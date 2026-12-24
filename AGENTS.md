@@ -59,14 +59,14 @@ DSH 的 `/api` 栅栏（`packages/client/connection/src/api-request-trust.ts`）
 ```bash
 pnpm install
 pnpm build
-pnpm test             # 默认门禁层：apply / patch / shared-vendored（读 lib/，先 build）
+pnpm test             # 默认层：apply / patch / shared-vendored + 核心纯逻辑（auth / state / shared / login-page）
 pnpm run test:auth / test:server / test:files / test:pick / test:state
                       # 模块层：直测 src/（Node 类型擦除，不读 lib/、无需先 build），改哪个模块跑哪个
 pnpm run test:all     # 全量：tests/**（发版前或整仓回归时跑）
 ```
 
-- 输出收敛：`pnpm build`（tsdown `--logLevel warn`，干净构建零输出、警告与错误照常）与 `pnpm test`（安静 reporter，只打失败明细 + 一行汇总）默认安静；完整日志用 `pnpm run build:verbose` / `pnpm run test:verbose`（后者是默认门禁层的 verbose 版，全量 verbose 用 `test:all:verbose`）。
-- **测试分层**：默认 `pnpm test` 只跑门禁层三道门禁——`tests/apply.test.mjs`（加载 `lib/index.js`，用假 ctx 走完整 `apply → listen → health` 的 Host 装配面）、`tests/patch.test.mjs`（守 patch 形态：connection 覆盖在位、官方行不被覆盖、patch 里不出现 browse/native 包名）、`tests/shared-vendored.test.mjs`（vendored 哈希、CSS 前缀与 `lib/client.js` 前缀门禁，见上「共享基础设施」）。模块逻辑测试不进默认层，改完模块在开发期跑对应模块脚本即为验证，发版前用 `test:all` 全量兜底。模块测试直读 `src/`（Node 类型擦除）；**门禁读 `lib/` 产物，改 `src/` 后必须先 build 再跑 `pnpm test`（apply 测试尤其）**。模块脚本与各功能节的对应：认证与会话→`test:auth`（`auth.ts` 密码/会话/限速 + `login-page.ts` 登录页）、监听器本体→`test:server`（`server.ts` 登录/代理调度/启停）、远程文件流→`test:files`（`file-route.ts` + `shared.ts` 的地址解析、后缀分类、内联可显示与沙箱判定）、本机专用入口→`test:pick`（系统目录框成功/取消/失败/abort + 两端挂载面差异）、状态设置→`test:state`（`state.ts` 默认值与归一化）；跨域文件在各所属模块脚本中重复列出：`tests/server.test.mjs` 同时列入 `test:server` 与 `test:files`（远程文件流节引用其「文件流未登录 401 且不转发上游」用例，其余用例属监听器面）。门禁层三文件（`apply` / `patch` / `shared-vendored`）不归任何模块脚本，只走默认层与 `test:all`；默认层 + 模块脚本并集须恒等于 `tests/**/*.test.mjs`，增删测试文件时同步改对应脚本。本包没有 `scripts/harness.mjs`，默认层不加 harness。
+- 输出收敛：`pnpm build`（tsdown `--logLevel warn`，干净构建零输出、警告与错误照常）与 `pnpm test`（安静 reporter，只打失败明细 + 一行汇总）默认安静；完整日志用 `pnpm run build:verbose` / `pnpm run test:verbose`（后者是默认层的 verbose 版，全量 verbose 用 `test:all:verbose`）。
+- **测试分层**：默认 `pnpm test` 跑三道门禁——`tests/apply.test.mjs`（加载 `lib/index.js`，用假 ctx 走完整 `apply → listen → health` 的 Host 装配面）、`tests/patch.test.mjs`（守 `connection.trustedHosts` 的 `!!js` 求值与 insert 行 id 不冲突）、`tests/shared-vendored.test.mjs`（vendored 哈希、CSS 前缀与 `lib/client.js` 前缀门禁）——以及核心快速纯逻辑（`auth`、`state`、`shared`、`login-page`）；其余模块测试按模块脚本跑，发版前用 `test:all` 全量兜底。**门禁读 `lib/` 产物，改 `src/` 后必须先 build 再跑 `pnpm test`（apply 测试尤其）**。
 - ⚠️ **Node 的类型擦除不支持构造函数参数属性**（`constructor(private readonly x: T)`）。测试直读 `src/` 时会抛 `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`；类字段一律显式声明并在构造函数里赋值。
 - 产物检查：`lib/client.js` 里不应出现 `require("@deepseek-ai/...")`（模块表外裸 require 会在浏览器抛 `missed the module table`）；`__ModuleLoader__.load` 的 id 必须是包名。
 
@@ -147,7 +147,7 @@ listening on http://<已配置地址>:<端口>
 
 browse 的浏览与新建都在页面里，读写的仍是 **Host 文件系统**，返回的路径直接就是 Host 路径；本机桌面窗口也用同一对话框（方案取舍：远端可用优先，代价是本机不再弹系统原生框——本机需要系统框时用下面的「选择文件夹…」入口）。
 
-验证口径：冷启动后本机与远端点「添加工作区」都应出现「选择工作区目录」对话框、`POST /api/directoryPicker/list` 能列出 Host 目录。`tests/patch.test.mjs` 守 patch 形态：connection 覆盖在位、官方行不被覆盖、patch 里不出现 browse/native 包名。
+验证口径：冷启动后本机与远端点「添加工作区」都应出现「选择工作区目录」对话框、`POST /api/directoryPicker/list` 能列出 Host 目录。`tests/patch.test.mjs` 守 `connection.trustedHosts` 的 `!!js` 求值与 insert 行 id 不冲突。
 
 ## 本机专用入口（Windows 系统目录框）
 
@@ -220,7 +220,7 @@ body {
 > ⚠️ **不要再禁用官方 `directory-picker` 行：三个 directoryFlow 洞会没人占**
 > 症状：远端与本机的「添加工作区」都没有选择界面（浏览按钮禁用、快捷键提示洞为空），插件侧没有任何报错，只是点不出东西。
 > 根因：0.2.3 起重构成「browse/native 两个 surface 都常驻注册 factory，由 auto 的浏览器半边按启动广告占住 ui-workspace 的三个 directoryFlow 洞」；禁用 auto 会把占洞者一起停掉，而 browse 包自己不再占洞。
-> 正解：改用 `connection.trustedHosts` 让官方判定成 browse（见「远端创建工作区」）。`tests/patch.test.mjs` 守着「不覆盖该行、不自装 browse 行」两条。
+> 正解：改用 `connection.trustedHosts` 让官方判定成 browse（见「远端创建工作区」）。`tests/patch.test.mjs` 守着 `connection` 覆盖的 `!!js` 求值与 insert 行 id 不与官方行冲突。
 
 > ⚠️ **挪动 hero 行的位置会把同槽其它插件的条目一起带走**
 > 症状：入口做成「紧贴工作区 chip」时，同槽其它插件条目跟着前移/后移，页面顺序变成「工作区 chip → 本入口 → 档位 chip → 模式选择器」。

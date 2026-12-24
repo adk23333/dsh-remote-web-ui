@@ -9,9 +9,9 @@ test('登录页含表单与字段', () => {
   assert.match(html, /type="password"/)
 })
 
-test('未配置密码时给出提示', () => {
-  const html = renderLoginPage({ configured: false })
-  assert.match(html, /尚未设置访问密码/)
+test('未配置密码时给出状态提示，已配置时不输出', () => {
+  assert.match(renderLoginPage({ configured: false }), /role="status"/)
+  assert.doesNotMatch(renderLoginPage({ configured: true }), /role="status"/)
 })
 
 test('错误与 next 都会被转义，不产生标签注入', () => {
