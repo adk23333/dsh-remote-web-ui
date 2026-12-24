@@ -59,14 +59,14 @@ DSH 的 `/api` 栅栏（`packages/client/connection/src/api-request-trust.ts`）
 ```bash
 pnpm install
 pnpm build
-pnpm test             # 默认层：apply / patch / shared-vendored + 核心纯逻辑（auth / state / shared / login-page）
+pnpm test             # 默认层（门禁 + 核心快测）：apply / patch / shared-vendored + 核心快测（auth / state / shared / login-page）
 pnpm run test:auth / test:server / test:files / test:pick / test:state
                       # 模块层：直测 src/（Node 类型擦除，不读 lib/、无需先 build），改哪个模块跑哪个
 pnpm run test:all     # 全量：tests/**（发版前或整仓回归时跑）
 ```
 
 - 输出收敛：`pnpm build`（tsdown `--logLevel warn`，干净构建零输出、警告与错误照常）与 `pnpm test`（安静 reporter，只打失败明细 + 一行汇总）默认安静；完整日志用 `pnpm run build:verbose` / `pnpm run test:verbose`（后者是默认层的 verbose 版，全量 verbose 用 `test:all:verbose`）。
-- **测试分层**：默认 `pnpm test` 跑三道门禁——`tests/apply.test.mjs`（加载 `lib/index.js`，用假 ctx 走完整 `apply → listen → health` 的 Host 装配面）、`tests/patch.test.mjs`（守 `connection.trustedHosts` 的 `!!js` 求值与 insert 行 id 不冲突）、`tests/shared-vendored.test.mjs`（vendored 哈希、CSS 前缀与 `lib/client.js` 前缀门禁）——以及核心快速纯逻辑（`auth`、`state`、`shared`、`login-page`）；其余模块测试按模块脚本跑，发版前用 `test:all` 全量兜底。**门禁读 `lib/` 产物，改 `src/` 后必须先 build 再跑 `pnpm test`（apply 测试尤其）**。
+- **测试分层**：默认 `pnpm test` 跑**门禁层 + 核心快测**——门禁三道（`tests/apply.test.mjs`（加载 `lib/index.js`，用假 ctx 走完整 `apply → listen → health` 的 Host 装配面）、`tests/patch.test.mjs`（守 `connection.trustedHosts` 的 `!!js` 求值与 insert 行 id 不冲突）、`tests/shared-vendored.test.mjs`（vendored 哈希、CSS 前缀与 `lib/client.js` 前缀门禁））与核心快测（`auth`、`state`、`shared`、`login-page`，纯逻辑直读 `src`）；其余模块测试按模块脚本跑，发版前用 `test:all` 全量兜底。**门禁读 `lib/` 产物，改 `src/` 后必须先 build 再跑 `pnpm test`（apply 测试尤其）**。
 - ⚠️ **Node 的类型擦除不支持构造函数参数属性**（`constructor(private readonly x: T)`）。测试直读 `src/` 时会抛 `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`；类字段一律显式声明并在构造函数里赋值。
 - 产物检查：`lib/client.js` 里不应出现 `require("@deepseek-ai/...")`（模块表外裸 require 会在浏览器抛 `missed the module table`）；`__ModuleLoader__.load` 的 id 必须是包名。
 
