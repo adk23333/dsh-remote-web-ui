@@ -172,7 +172,12 @@ export class RemoteAccessServer {
     for (const host of this.state.hosts) {
       this.options.log(`binding http://${urlHost(host)}:${String(port)}`)
       const server = http.createServer((request, response) => { void this.handleRequest(request, response) })
-      server.on('upgrade', (request, socket, head) => { void this.handleUpgrade(request, socket, head) })
+      server.on('upgrade', (request, socket, head) => {
+        void this.handleUpgrade(request, socket, head).catch((error: unknown) => {
+          this.options.log(`upgrade failed: ${error instanceof Error ? error.message : String(error)}`)
+          socket.destroy()
+        })
+      })
       server.on('error', (error: Error) => {
         this.lastError = error.message
         this.options.log(`listener error: ${error.message}`)
@@ -436,18 +441,24 @@ export class RemoteAccessServer {
   }
 
   private async handleUpgrade(request: http.IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
-    if (!this.authenticated(request)) {
-      socket.write('HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n')
+    socket.on('error', () => { socket.destroy() })
+    try {
+      if (!this.authenticated(request)) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n')
+        socket.destroy()
+        return
+      }
+      const target = await this.resolveTarget()
+      if (target === undefined) {
+        socket.write('HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n')
+        socket.destroy()
+        return
+      }
+      forwardUpgrade(request, socket, head, target)
+    } catch (error) {
+      this.options.log(`upgrade failed: ${error instanceof Error ? error.message : String(error)}`)
       socket.destroy()
-      return
     }
-    const target = await this.resolveTarget()
-    if (target === undefined) {
-      socket.write('HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n')
-      socket.destroy()
-      return
-    }
-    forwardUpgrade(request, socket, head, target)
   }
 
   private authenticated(request: http.IncomingMessage): boolean {
@@ -472,7 +483,14 @@ export class RemoteAccessServer {
     const raw = all[0] ?? response.headers.get('set-cookie') ?? ''
     await response.body?.cancel().catch(() => undefined)
     const cookie = raw.split(';', 1)[0]?.trim() ?? ''
-    if (cookie.length === 0) throw new Error('DSH Host did not return an authentication cookie')
+    if (cookie.length === 0) {
+      // Startup race: the listener can be reachable before the Token Provider
+      // registered its signed entry URL, so the fallback request has no cookie.
+      // Report "not ready" to the caller instead of throwing into the Host's
+      // fatal unhandled-rejection path.
+      this.options.log('upstream cookie unavailable: DSH Host is not ready')
+      return undefined
+    }
     this.upstream = { port, cookie, at: Date.now() }
     return { port, cookie }
   }

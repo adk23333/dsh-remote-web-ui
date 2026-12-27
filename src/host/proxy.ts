@@ -15,7 +15,7 @@
  * upstream authority no longer matches what the browser saw.
  */
 import http from 'node:http'
-import type { Duplex } from 'node:stream'
+import { pipeline, type Duplex } from 'node:stream'
 
 /** Upstream facts resolved per request. */
 export interface ProxyTarget {
@@ -74,29 +74,48 @@ export function forwardHttp(
   response: http.ServerResponse,
   target: ProxyTarget,
 ): void {
+  let upstreamResponse: http.IncomingMessage | undefined
+  let responseClosed = false
   const upstream = http.request({
     host: '127.0.0.1',
     port: target.port,
     path: request.url ?? '/',
     method: request.method,
     headers: upstreamHeaders(request, target),
-  }, (upstreamResponse) => {
+  }, (incoming) => {
+    upstreamResponse = incoming
+    if (responseClosed || response.destroyed || response.writableEnded) {
+      incoming.destroy()
+      return
+    }
     const headers: http.OutgoingHttpHeaders = {}
-    for (const [name, value] of Object.entries(upstreamResponse.headers)) {
+    for (const [name, value] of Object.entries(incoming.headers)) {
       if (value === undefined) continue
       if ((DROPPED_RESPONSE_HEADERS as readonly string[]).includes(name)) continue
       headers[name] = value
     }
-    response.writeHead(upstreamResponse.statusCode ?? 502, upstreamResponse.statusMessage, headers)
-    upstreamResponse.pipe(response)
-    upstreamResponse.on('error', () => { response.destroy() })
+    response.writeHead(incoming.statusCode ?? 502, incoming.statusMessage, headers)
+    // pipeline owns error and close handling for both streams: a downstream
+    // write after the client went away or after the response ended reaches the
+    // callback instead of becoming an uncaught exception in the Host process.
+    pipeline(incoming, response, (error) => {
+      if (error !== undefined && !response.destroyed) response.destroy()
+      if (!incoming.destroyed) incoming.destroy()
+    })
   })
   upstream.on('error', () => {
+    if (responseClosed || response.destroyed) return
     if (!response.headersSent) response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' })
-    response.end('上游 DSH 不可达')
+    if (!response.writableEnded) response.end('上游 DSH 不可达')
+    else response.destroy()
   })
+  request.on('error', () => { upstream.destroy() })
   request.pipe(upstream)
-  response.on('close', () => { upstream.destroy() })
+  response.on('close', () => {
+    responseClosed = true
+    upstreamResponse?.destroy()
+    upstream.destroy()
+  })
 }
 
 /**

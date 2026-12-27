@@ -1,4 +1,12 @@
-# @jia-tools/dsh-remote-web-ui
+# @sanliy/dsh-remote-web-ui
+
+> 修复分叉：基于 [majia007/dsh-remote-web-ui](https://github.com/majia007/dsh-remote-web-ui) v1.3.0（MIT），当前版本 `1.3.1`，仓库：[adk23333/dsh-remote-web-ui](https://github.com/adk23333/dsh-remote-web-ui)。
+> 仅修复两处会导致 DSH Host 退出的问题：
+>
+> - 反向代理的 HTTP 响应流在客户端断开或响应已结束后继续写入，会抛 `ERR_STREAM_WRITE_AFTER_END` 并被宿主当作致命异常退出；现改用 `stream.pipeline`，客户端断开时同时销毁上游响应。
+> - DSH 启动完成前，WebSocket 升级请求可能遇到 Token Provider 尚未提供签名入口 URL、拿不到上游 cookie 的情况，原先会抛未捕获的 Promise 拒绝；现在按“本地 DSH 尚未就绪”返回 503 并关闭连接，不再让异常逃逸。
+>
+> 其余功能、配置、数据文件（`$DSH_HOME/remote-web-ui.json`）与上游一致。请勿与上游 `@jia-tools/dsh-remote-web-ui` 同时启用（都会监听同一端口）。
 
 给本机 DSH 加一个**带独立密码的 Web 入口**：插件在本机多监听一个端口（默认 `127.0.0.1:39321`），自己提供登录页、密码校验和会话 cookie，再把通过校验的请求反向代理到 DSH 自己的回环端口。外部浏览器因此不需要 DSH 的启动 token，也不用给 DSH 配 `trustedHosts`。
 
@@ -6,15 +14,15 @@
 
 ## 安装
 
-要求 DSH `>=0.2.2-rc.1 <0.4.0`（`engines.dsh`，prerelease 参与匹配）。包名：`@jia-tools/dsh-remote-web-ui`。
+要求 DSH `>=0.2.2-rc.1 <0.4.0`（`engines.dsh`，prerelease 参与匹配）。包名：`@sanliy/dsh-remote-web-ui`（基于上游 v1.3.0 的修复分叉）。
 
 命令行：
 
 ```sh
-dsh plugin --profile <profile> add @jia-tools/dsh-remote-web-ui
+dsh plugin --profile <profile> add github:adk23333/dsh-remote-web-ui
 ```
 
-桌面端 / Web：侧边栏「插件」→「添加插件」，填入包名后安装。
+桌面端 / Web：侧边栏「插件」→「添加插件」，填入 `github:adk23333/dsh-remote-web-ui` 后安装。构建产物 `lib/` 不入库，由 `prepare`/`prepack` 运行 `node build/build.mjs` 生成；构建需要 `DSH_SRC` 指向包含 `packages/client/web/src/platform.ts` 的 DSH 源码 checkout。
 
 装好后打开 **设置 → 远程访问**（设置面板顶层的导航行）。如果看不到这一项，重启一次 DSH 再找。
 
@@ -211,4 +219,4 @@ pnpm typecheck  # tsc --noEmit
 
 ## 许可
 
-MIT。仓库：<https://github.com/majia007/dsh-remote-web-ui>
+MIT。基于 <https://github.com/majia007/dsh-remote-web-ui>；修复分叉仓库：<https://github.com/adk23333/dsh-remote-web-ui>。

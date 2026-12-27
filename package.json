@@ -1,7 +1,7 @@
 {
-  "name": "@jia-tools/dsh-remote-web-ui",
-  "version": "1.3.0",
-  "description": "Password-protected entry to the local DSH Web UI: an independent reverse proxy with its own login, no relay server or account system, usable behind any tunnel or port forwarder",
+  "name": "@sanliy/dsh-remote-web-ui",
+  "version": "1.3.1",
+  "description": "Fork of Jia's remote access plugin with crash fixes for reverse-proxy stream shutdown and startup-time WebSocket upgrades",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -25,12 +25,12 @@
   "author": "Jia",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/majia007/dsh-remote-web-ui.git"
+    "url": "git+https://github.com/adk23333/dsh-remote-web-ui.git"
   },
   "bugs": {
-    "url": "https://github.com/majia007/dsh-remote-web-ui/issues"
+    "url": "https://github.com/adk23333/dsh-remote-web-ui/issues"
   },
-  "homepage": "https://github.com/majia007/dsh-remote-web-ui#readme",
+  "homepage": "https://github.com/adk23333/dsh-remote-web-ui#readme",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",

@@ -138,7 +138,7 @@ export function apply(ctx: Context): void {
 }
 
 /** The media body's implementation id: the definition id and its keyed slot entry key. */
-const MEDIA_BODY_ID = '@jia-tools/dsh-remote-web-ui/media'
+const MEDIA_BODY_ID = '@sanliy/dsh-remote-web-ui/media'
 
 /**
  * Video and audio previews, registered on every page including the desktop shell.

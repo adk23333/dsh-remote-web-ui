@@ -1,4 +1,6 @@
-# AGENTS.md — @jia-tools/dsh-remote-web-ui
+# AGENTS.md — @sanliy/dsh-remote-web-ui（修复分叉）
+
+> 本仓库是基于上游 `@jia-tools/dsh-remote-web-ui` v1.3.0 的修复分叉（MIT），发布地址 `adk23333/dsh-remote-web-ui`；行 id 与数据文件保持 `remote-web-ui`，包名改为 `@sanliy/dsh-remote-web-ui`。与上游包不可同时启用。构建产物 `lib/` 不入库（由 `.gitignore` 忽略），`package.json` 保留 `prepare`/`prepack` 构建脚本；构建需要 `DSH_SRC` 指向包含 `packages/client/web/src/platform.ts` 的 DSH 源码 checkout。
 
 给本机 DSH 加一个带独立密码的 Web 入口：插件监听一个可配置的本地端口（默认回环，默认值归代码常量），自建登录，再反向代理到 DSH 随机回环端口。无中转服务器、无账号体系；隧道、域名、TLS 与访问控制由部署方自备。
 
@@ -53,6 +55,8 @@ pnpm run test:all     # 全量：tests/**
 - ⚠️ **loader 行 id 不能叫 `remote-access`**：官方 base bundle 同名行提供 `ctx.remoteAccess`，同名 insert 会顶掉它导致冷启动失败；必须用 `remote-web-ui`。
 - ⚠️ **不要禁用官方 `directory-picker` 行**：会让三个 `directoryFlow` 洞无人占；通过 `connection.trustedHosts` 让官方判定成 browse（详见 [`docs/workspace-picking.md`](docs/workspace-picking.md)）。
 - ⚠️ **代理层 `Origin` 必须删而不改写**，同时删 `sec-fetch-*`（详见 [`docs/proxy-and-auth.md`](docs/proxy-and-auth.md)）。
+- ⚠️ **HTTP 代理流不可裸 `pipe` 到 `ServerResponse`**：客户端断开后上游仍有 chunk 时，`ERR_STREAM_WRITE_AFTER_END` 会作为未捕获异常让 Host 退出；用 `stream.pipeline` 并把下游 `close` 接到上游销毁（详见 [`docs/proxy-and-auth.md`](docs/proxy-and-auth.md)）。
+- ⚠️ **WebSocket upgrade 的异步处理必须捕获拒绝**：启动竞态拿不到上游 cookie 时按未就绪回 503，不能让 Promise 拒绝逃逸（详见 [`docs/proxy-and-auth.md`](docs/proxy-and-auth.md)）。
 - ⚠️ **文件流未登录必须回 401（非 302）**；HTML/SVG 内联必须带 `INLINE_SANDBOX_CSP`（详见 [`docs/file-streaming.md`](docs/file-streaming.md)）。
 - ⚠️ **测试直读 `src/` 不能用构造函数参数属性**（Node strip-only 模式不支持，`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`），类字段须显式声明（`src/host/server.ts`）。
 - ⚠️ **页面存活期间不卸载旧 client entry**：换包后可能并存两个设置分区，重启桌面后消失（按 `dsrw-` 前缀/是否 404 区分）。
